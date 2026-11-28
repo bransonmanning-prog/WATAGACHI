@@ -1,44 +1,24 @@
-# WATAGACHI ERP Prototype
+# WATAGACHI ERP
 
-A static, editable ERP demo for the smart hydration team. It preserves the original blue-gray MRP and financial pages and adds operational pages for the other rubric sections.
+A static, editable ERP preview for WATAGACHI smart hydration products. The site keeps the current ERP pages and sample dataset, adds Supabase Auth for employee logins, and syncs the editable ERP snapshot to Supabase for signed-in employees.
 
 ## Run locally
 
-Open `index.html` in a modern browser. It now starts on a demo-only login screen; enter any email and password to preview the team ERP or customer pickup view. The preview does not verify accounts. The full ERP is in `app.html`. Keep `modules.js` and `supabase/schema.sql` next to it. The only external browser library is JsBarcode from jsDelivr for printable Code 128 labels; USB scanners can also enter a barcode and press Enter. Camera scanning depends on browser support and camera permission.
+Serve the folder with a static web server and open `index.html`. Sign in or create an account using Supabase Auth. The publishable project URL/key are in `supabase-config.js`; publishable keys are intended for browser use, while Supabase row-level security protects the data. Never put a service-role or secret key in this repository.
 
-Demo edits are stored in browser `localStorage` under `watagachi-erp-demo-v2`. Separate browsers/devices do not share demo changes.
+## Supabase setup
 
-## Included pages
+1. In Supabase SQL Editor, run `supabase/schema.sql`. This creates the tables, makes every account an employee, allows all authenticated accounts to read/write the shared `erp_state`, and enables realtime updates. The matching migration is in `supabase/migrations/20261119000000_watagachi_initial_schema.sql` for version control.
+2. In Supabase Authentication settings, turn off **Confirm email** and make sure MFA is not required. Set the allowed site URL to the deployed site.
+3. Create an employee account on the sign-in page using an email and password. With confirmation off, sign-in should proceed without an email step.
+4. If `erp_state` is empty, the first signed-in employee seeds it from that browser's current sample data. Later edits sync to the shared `erp_state` record.
 
-- Operations dashboard with a six-week sales trend, open work, current alerts, location inventory, recent activity, and a live financial snapshot.
-- Integrated Financials page with Profit & Loss, sales/profit trend, weighted-average inventory valuation, and inventory turnover; linked directly from the Dashboard.
-- POS with multi-line items, discount, tax, stock updates, and printable receipt.
-- Inventory by item and three locations, barcode scanning/printing, transfers, reason-coded adjustments, backorder/ETA indicators.
-- Sales orders with line items and placed, confirmed, fulfilled, closed, and cancelled statuses.
-- Returns and exchanges with RMA history, credits, quality-case metrics, inspection/quarantine, restock/scrap disposition, exchanges, and revenue/COGS adjustments.
-- Separate Purchase Orders and Supplier Scorecards pages with searchable/status-filtered PO registers, receipt/payment tracking, CSV exports, computed on-time/lead-time/fill/AP measures, editable contacts and terms, sample suppliers, and keep/watch/review ratings. Reorder policy settings and EOQ remain editable.
-- Six parent items: Chug Bug, Sip Happens, Gulp Goblin, Sipsqueak, Gulp Guardian, and Sipstick. Sipstick is $15.99 and uses a straw tube plus an inline straw sip sensor; Gulp Guardian uses the plastic lid shell plus cap sensor/LED. Cartons are not in the BOM.
-- Production orders that issue BOM components, receive completed parent units at rolled-up BOM cost, and report yield, scrap, and cycle time.
-- MRP and manager reports, including sales history, top products, replenishment, location stock, suppliers, capacity, and backlog.
-- A customer pickup demo and a Supabase authentication/realtime connection form.
+The app uses one JSON snapshot for the working preview; it does not yet write directly to each normalized table. For a production system, migrate updates to validated transactions or RPCs and review each RLS policy.
 
-## Connect Supabase for shared logins and live updates
+## GitHub and Supabase
 
-1. Create a Supabase project and run `supabase/schema.sql` in its SQL Editor.
-2. In **Database & logins**, enter the project URL and anon/public key. Never use a service-role key in the browser.
-3. Create team accounts from **Database & logins**. New sign-ups default to customer-only access.
-4. In Supabase SQL Editor, promote approved team accounts (replace the email):
-   ```sql
-   insert into public.profiles (user_id, display_name, role)
-   select id, split_part(email, '@', 1), 'staff'
-   from auth.users where email = 'teammate@example.com'
-   on conflict (user_id) do update set role = 'staff';
-   ```
-5. Team users sign in to share the `erp_state` snapshot through Supabase Realtime. The pickup portal's demo login does not grant team access.
-6. Configure email confirmation and access policies to match the class demo before sharing it.
-
-The browser app currently syncs its complete state as one JSON snapshot row so the team can get a working multi-user preview quickly. The schema also includes relational tables for a later migration. For production use, replace whole-snapshot writes with validated transactional RPCs, role-aware policies, and normalized table operations.
+Keep this source (including `supabase/migrations`) in your GitHub repository. Supabase's GitHub integration can track and deploy schema migrations from that repository; it does not put the live business records in GitHub. Records stay in Supabase, and schema changes are represented as migration files.
 
 ## Sample data
 
-Names, stock, costs, supplier contacts, return authorizations, six months of generated sales history, work orders, and PO history are editable classroom examples. Supplier names and the returns/PO dashboards incorporate the structure shown in the provided reference screenshots. They are not vendor quotes or production specifications. The Sipstick and Gulp Guardian electronics are modeled as inventory components; app/Tamagotchi behavior and actual sip sensing hardware are outside this ERP preview.
+The browser sample includes six parent products, components and barcodes, BOMs, customer demand, inventory, suppliers, purchase orders, returns, production history, and financial transactions. Employee accounts can enter customer details on the pickup-order page; customers do not sign in to the ERP. The sample records are planning/demo information, not vendor quotes or production specifications.

@@ -203,6 +203,13 @@ create table if not exists public.profiles (
   created_at timestamptz not null default now()
 );
 
+-- Employee and customer accounts have separate authorization roles.
+-- Existing profile roles and the erp_state payload are preserved.
+alter table public.profiles drop constraint if exists profiles_role_check;
+alter table public.profiles add constraint profiles_role_check
+  check (role in ('admin','manager','staff','customer'));
+alter table public.profiles alter column role set default 'customer';
+
 -- One shared WATAGACHI snapshot lets the static preview sync edits in real time.
 -- Only signed-in Supabase users can read or write it; never enable anon writes.
 create table if not exists public.erp_state (
@@ -234,7 +241,7 @@ drop policy if exists "users create own profile" on public.profiles;
 create policy "users read own profile" on public.profiles
   for select to authenticated using (user_id = auth.uid());
 create policy "users create own profile" on public.profiles
-  for insert to authenticated with check (user_id = auth.uid() and role in ('staff','customer'));
+  for insert to authenticated with check (user_id = auth.uid() and role = 'staff');
 grant select, insert on public.profiles to authenticated;
 
 -- Enable row-level protection for future relational reads/writes. The prototype
@@ -260,12 +267,18 @@ alter table public.sales_orders drop constraint if exists sales_orders_status_ch
 alter table public.sales_orders add constraint sales_orders_status_check
   check (status in ('draft','order_placed','confirmed','fulfilled','closed','cancelled'));
 
--- New sign-ups are customer-only until an administrator grants team access.
+-- Customer sign-ups remain customer-only. The employee sign-in and Create Logins
+-- forms tag employee sign-ups explicitly so they can open the employee workspace.
+-- Email confirmation remains controlled by the project's Supabase Auth settings.
 create or replace function public.handle_new_wat_user()
 returns trigger language plpgsql security definer set search_path = public as $$
 begin
   insert into public.profiles (user_id, display_name, role)
-  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)), 'customer')
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)),
+    case when new.raw_user_meta_data->>'account_type' = 'employee' then 'staff' else 'customer' end
+  )
   on conflict (user_id) do nothing;
   return new;
 end;
@@ -274,21 +287,153 @@ drop trigger if exists on_wat_user_created on auth.users;
 create trigger on_wat_user_created after insert on auth.users
 for each row execute function public.handle_new_wat_user();
 
-create or replace function public.is_wat_team_member()
+create or replace function public.is_wat_employee()
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (
-    select 1 from public.profiles
-    where user_id = auth.uid() and role in ('admin','manager','staff')
-  );
+  select exists (select 1 from public.profiles where user_id=auth.uid() and role in ('admin','manager','staff'));
 $$;
-grant execute on function public.is_wat_team_member() to authenticated;
+create or replace function public.is_wat_customer()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where user_id=auth.uid() and role='customer');
+$$;
+create or replace function public.is_wat_authenticated_user()
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_wat_employee();
+$$;
+grant execute on function public.is_wat_authenticated_user() to authenticated;
+grant execute on function public.is_wat_employee() to authenticated;
+grant execute on function public.is_wat_customer() to authenticated;
 drop policy if exists "team members can read WATAGACHI state" on public.erp_state;
 drop policy if exists "team members can write WATAGACHI state" on public.erp_state;
 create policy "team members can read WATAGACHI state" on public.erp_state
-  for select to authenticated using (public.is_wat_team_member());
+  for select to authenticated using (public.is_wat_authenticated_user());
 create policy "team members can write WATAGACHI state" on public.erp_state
-  for all to authenticated using (public.is_wat_team_member()) with check (public.is_wat_team_member());
+  for all to authenticated using (public.is_wat_authenticated_user()) with check (public.is_wat_authenticated_user());
 
 drop policy if exists "users create own profile" on public.profiles;
 revoke insert, update, delete on public.profiles from authenticated;
 grant select on public.profiles to authenticated;
+
+-- Private pickup orders are separate from the employee ERP snapshot. This migration
+-- deliberately leaves public.erp_state.payload untouched.
+create table if not exists public.customer_pickup_orders (
+  id uuid primary key default gen_random_uuid(),
+  order_number text not null unique,
+  customer_id uuid not null references auth.users(id) on delete cascade,
+  customer_label text not null,
+  location_id text not null,
+  lines jsonb not null check (jsonb_typeof(lines) = 'array' and jsonb_array_length(lines) > 0),
+  required_at date not null default current_date,
+  status text not null default 'order_placed' check (status in ('order_placed','confirmed','fulfilled','closed','cancelled')),
+  created_at timestamptz not null default now()
+);
+create index if not exists customer_pickup_orders_owner_created_idx on public.customer_pickup_orders(customer_id,created_at desc);
+alter table public.customer_pickup_orders enable row level security;
+drop policy if exists "customers read own pickup orders" on public.customer_pickup_orders;
+drop policy if exists "employees read pickup orders" on public.customer_pickup_orders;
+drop policy if exists "employees update pickup orders" on public.customer_pickup_orders;
+create policy "customers read own pickup orders" on public.customer_pickup_orders
+  for select to authenticated using (customer_id=auth.uid() and public.is_wat_customer());
+create policy "employees read pickup orders" on public.customer_pickup_orders
+  for select to authenticated using (public.is_wat_employee());
+create policy "employees update pickup orders" on public.customer_pickup_orders
+  for update to authenticated using (public.is_wat_employee()) with check (public.is_wat_employee());
+revoke all on public.customer_pickup_orders from anon, authenticated;
+grant select, update on public.customer_pickup_orders to authenticated;
+
+-- A boolean preflight keeps self-service signup disabled until this migration
+-- and the shared catalog are ready, without exposing product or account data.
+create or replace function public.customer_pickup_ready()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.erp_state
+    where id='watagachi'
+      and jsonb_typeof(payload->'products')='array'
+      and jsonb_typeof(payload->'locations')='array'
+      and jsonb_typeof(payload->'inventory')='array'
+  );
+$$;
+revoke all on function public.customer_pickup_ready() from public, anon, authenticated;
+grant execute on function public.customer_pickup_ready() to anon, authenticated;
+
+create or replace function public.get_pickup_catalog()
+returns table(location_id text, location_name text, product_id text, sku text, name text, size text, barcode text, price numeric, available_qty numeric)
+language plpgsql stable security definer set search_path = public as $$
+declare v_state jsonb;
+begin
+  if not public.is_wat_customer() then raise exception 'Customer account required'; end if;
+  select payload into v_state from public.erp_state where id='watagachi';
+  if v_state is null then raise exception 'Shared product catalog is not set up yet'; end if;
+  return query
+  select l.value->>'id', l.value->>'name', p.value->>'id', p.value->>'sku', p.value->>'name',
+    p.value->>'size', p.value->>'barcode', coalesce((p.value->>'price')::numeric,0),
+    greatest(0,coalesce((select sum(greatest(0,coalesce((i.value->>'onHand')::numeric,0)-coalesce((i.value->>'committed')::numeric,0)))
+      from jsonb_array_elements(coalesce(v_state->'inventory','[]'::jsonb)) i(value)
+      where i.value->>'itemId'=p.value->>'id' and i.value->>'locationId'=l.value->>'id'),0)
+      - coalesce((select sum((line.value->>'quantity')::numeric) from public.customer_pickup_orders o
+        cross join lateral jsonb_array_elements(o.lines) line(value)
+        where o.location_id=l.value->>'id' and o.status in ('order_placed','confirmed')
+          and line.value->>'product_id'=p.value->>'id'),0))
+  from jsonb_array_elements(coalesce(v_state->'locations','[]'::jsonb)) l(value)
+  cross join jsonb_array_elements(coalesce(v_state->'products','[]'::jsonb)) p(value)
+  where coalesce((p.value->>'active')::boolean,true)
+  order by l.value->>'name',p.value->>'name';
+end;
+$$;
+revoke all on function public.get_pickup_catalog() from public, anon;
+grant execute on function public.get_pickup_catalog() to authenticated;
+
+create or replace function public.place_pickup_order(p_location_id text,p_required_at date,p_lines jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_state jsonb; v_line jsonb; v_product jsonb; v_saved_lines jsonb:='[]'::jsonb;
+  v_product_id text; v_qty numeric; v_price numeric; v_available numeric;
+  v_customer_label text; v_id uuid; v_number text;
+begin
+  if not public.is_wat_customer() then raise exception 'Customer account required'; end if;
+  if jsonb_typeof(p_lines)<>'array' or jsonb_array_length(p_lines)=0 then raise exception 'Add at least one item'; end if;
+  select payload into v_state from public.erp_state where id='watagachi' for update;
+  if v_state is null then raise exception 'Shared product catalog is not set up yet'; end if;
+  if not exists(select 1 from jsonb_array_elements(coalesce(v_state->'locations','[]'::jsonb)) x(value) where x.value->>'id'=p_location_id) then raise exception 'Choose an available pickup location'; end if;
+  for v_line in select jsonb_build_object('product_id',value->>'product_id','quantity',sum(coalesce((value->>'quantity')::numeric,0))) from jsonb_array_elements(p_lines) group by value->>'product_id' loop
+    v_product_id:=v_line->>'product_id'; v_qty:=coalesce((v_line->>'quantity')::numeric,0);
+    if v_qty<=0 then raise exception 'Item quantities must be greater than zero'; end if;
+    select value into v_product from jsonb_array_elements(coalesce(v_state->'products','[]'::jsonb)) x(value) where x.value->>'id'=v_product_id and coalesce((x.value->>'active')::boolean,true) limit 1;
+    if v_product is null then raise exception 'A selected item is no longer available'; end if;
+    select coalesce(sum(greatest(0,coalesce((i.value->>'onHand')::numeric,0)-coalesce((i.value->>'committed')::numeric,0))),0)
+      into v_available from jsonb_array_elements(coalesce(v_state->'inventory','[]'::jsonb)) i(value)
+      where i.value->>'itemId'=v_product_id and i.value->>'locationId'=p_location_id;
+    select v_available-coalesce(sum((line.value->>'quantity')::numeric),0) into v_available
+      from public.customer_pickup_orders o cross join lateral jsonb_array_elements(o.lines) line(value)
+      where o.location_id=p_location_id and o.status in ('order_placed','confirmed') and line.value->>'product_id'=v_product_id;
+    if v_available<v_qty then raise exception 'Insufficient stock for % at this location',v_product->>'name'; end if;
+    v_price:=coalesce((v_product->>'price')::numeric,0);
+    v_saved_lines:=v_saved_lines||jsonb_build_array(jsonb_build_object('product_id',v_product_id,'product_name',v_product->>'name','sku',v_product->>'sku','quantity',v_qty,'unit_price',v_price));
+  end loop;
+  select coalesce(p.display_name,u.email) into v_customer_label from auth.users u left join public.profiles p on p.user_id=u.id where u.id=auth.uid();
+  v_id:=gen_random_uuid(); v_number:='PU-'||to_char(current_date,'YYMMDD')||'-'||upper(substr(replace(v_id::text,'-',''),1,6));
+  insert into public.customer_pickup_orders(id,order_number,customer_id,customer_label,location_id,lines,required_at,status)
+  values(v_id,v_number,auth.uid(),coalesce(v_customer_label,'Customer'),p_location_id,v_saved_lines,coalesce(p_required_at,current_date),'order_placed');
+  return jsonb_build_object('id',v_id,'order_number',v_number);
+end;
+$$;
+revoke all on function public.place_pickup_order(text,date,jsonb) from public, anon;
+grant execute on function public.place_pickup_order(text,date,jsonb) to authenticated;
+
+create or replace function public.cancel_pickup_order(p_order_id uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_wat_customer() then raise exception 'Customer account required'; end if;
+  update public.customer_pickup_orders set status='cancelled'
+    where id=p_order_id and customer_id=auth.uid() and status in ('order_placed','confirmed');
+  if not found then raise exception 'This order cannot be cancelled'; end if;
+end;
+$$;
+revoke all on function public.cancel_pickup_order(uuid) from public, anon;
+grant execute on function public.cancel_pickup_order(uuid) to authenticated;
+
+do $$ begin
+  if exists(select 1 from pg_publication where pubname='supabase_realtime')
+     and not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='customer_pickup_orders') then
+    alter publication supabase_realtime add table public.customer_pickup_orders;
+  end if;
+end $$;
