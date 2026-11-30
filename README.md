@@ -13,9 +13,13 @@ Serve the folder with a static web server and open `index.html`. Sign in or crea
 3. Create an employee account on the sign-in page using an email and password. With confirmation off, sign-in should proceed without an email step.
 4. If `erp_state` is empty, the first signed-in employee seeds it from that browser's current sample data. Later edits sync to the shared `erp_state` record.
 
-5. To enable customer self-service pickup confirmation, run `supabase/customer_pickup_confirmation.sql` once in Supabase SQL Editor after the base schema is installed. It adds a permission-checked function only; it does not alter existing order rows, inventory, or financial records. After updating the site files, customers see a disabled **Pick up** button until staff mark an order fulfilled. The customer can then confirm pickup; the order stays in Supabase as `closed` and disappears from the active customer order list. Employee Sales Orders and Pickup Orders show it as **Picked up** after realtime refresh.
+5. To enable customer self-service pickup confirmation, run `supabase/customer_pickup_confirmation.sql` once in Supabase SQL Editor after the base schema is installed. It adds a permission-checked function only; it does not alter existing order rows, inventory, or financial records. Customers see a disabled **Pick up** button until staff mark an order fulfilled. The customer can then confirm pickup; the record stays in Supabase as `closed` and is removed from the active customer order list. Employee Sales Orders and Pickup Orders show **Picked up** after realtime refresh.
 
 The app uses one JSON snapshot for the working preview; it does not yet write directly to each normalized table. For a production system, migrate updates to validated transactions or RPCs and review each RLS policy.
+
+## Nov. 30 PO demo cleanup
+
+After saving a separate Supabase backup, run `supabase/cancel_nov30_open_pos.sql` in the SQL Editor if you want to remove open purchase orders dated `2026-11-30` from active MRP coverage. The script first stores the full `erp_state` payload in `public.erp_state_backups`, then marks those open POs `Cancelled` while retaining their rows and any quantities already received. Refresh the ERP after running it. It does not alter sales, demand, inventory, or received financial history.
 
 ## GitHub and Supabase
 
