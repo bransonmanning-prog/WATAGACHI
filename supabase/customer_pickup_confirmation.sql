@@ -3,6 +3,9 @@
 -- customer to move their own fulfilled order to the existing `closed` status.
 begin;
 
+alter table public.customer_pickup_orders
+  add column if not exists picked_up_at timestamptz;
+
 create or replace function public.complete_pickup_order(p_order_id uuid)
 returns void
 language plpgsql
@@ -15,7 +18,7 @@ begin
   end if;
 
   update public.customer_pickup_orders
-     set status = 'closed'
+     set status = 'closed', picked_up_at = coalesce(picked_up_at, now())
    where id = p_order_id
      and customer_id = auth.uid()
      and status = 'fulfilled';

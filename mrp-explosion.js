@@ -116,7 +116,7 @@
   function renderActionQueue(result){
     const host=document.querySelector('#actionTable');if(!host)return;
     const action=result.components.filter(p=>actionableQty(p)>0).sort((a,b)=>firstOrderBy(a).localeCompare(firstOrderBy(b)));
-    const orders=mrpCalc().orders||[],supplierFor={shell:'SUP-SM',lid:'SUP-BP',sensor:'SUP-NC',base:'SUP-MO',seal:'SUP-AS',straw:'SUP-CC',strawSensor:'SUP-NC'};
+    const orders=mrpCalc().orders||[],supplierFor={shell40:'SUP-SM',shell32:'SUP-SM',shell24:'SUP-SM',shell14:'SUP-SM',shell:'SUP-SM',lid:'SUP-BP',sensor:'SUP-NC',base:'SUP-MO',seal:'SUP-AS',straw:'SUP-CC',strawSensor:'SUP-NC'};
     const rows=action.map(p=>{
       const suggested=actionableQty(p),need=firstNeed(p),by=firstOrderBy(p),choice=chooseSupplier(p,need),fallback=data.suppliers.find(s=>s.id===supplierFor[p.itemId])||data.suppliers[0],supplier=choice?.s||fallback,unitCost=choice?.unitCost??Number(p.item.cost||0),leadDays=choice?.leadDays??Number(window.watagachiSupplierItemLeadDays?.(supplier?.id,p.itemId)??supplier?.leadDays??p.lead),eta=choice?.eta||'',supplierOrderBy=need?addDays(need,-leadDays):by;
       const parentText=[...p.drivers].map(([key,qty])=>{const parentId=key.split('|').at(-1);return`${product(parentId)?.name||parentId} (${qty} builds)`;}).join(', '),committed=committedMrpQty(p.itemId,p.locationId),lateByNeed=Boolean(need&&eta&&eta>need),status=lateByNeed?'Supplier ETA after need date':supplierOrderBy&&supplierOrderBy<today()?'Past due':'Ready to order',statusClass=lateByNeed||supplierOrderBy&&supplierOrderBy<today()?'red':'yellow',reason=choice?.reason||(supplier?'Supplier quote unavailable; estimated at item cost':'Add a supplier quote');

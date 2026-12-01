@@ -324,8 +324,10 @@ create table if not exists public.customer_pickup_orders (
   lines jsonb not null check (jsonb_typeof(lines) = 'array' and jsonb_array_length(lines) > 0),
   required_at date not null default current_date,
   status text not null default 'order_placed' check (status in ('order_placed','confirmed','fulfilled','closed','cancelled')),
+  picked_up_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table public.customer_pickup_orders add column if not exists picked_up_at timestamptz;
 create index if not exists customer_pickup_orders_owner_created_idx on public.customer_pickup_orders(customer_id,created_at desc);
 alter table public.customer_pickup_orders enable row level security;
 drop policy if exists "customers read own pickup orders" on public.customer_pickup_orders;
