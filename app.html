@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#f4f8fa" />
-  <title>WATAGACHI | ERP System</title>
+  <title>WATAGACHI | Integrated ERP</title>
   <link rel="icon" type="image/png" href="assets/watagachi-tab-icon.png" />
   <style>
     :root{--ink:#142936;--muted:#6b7f8d;--line:#e3ebef;--surface:#fff;--wash:#f4f8fa;--blue:#247c9b;--blue2:#45a6ba;--mint:#dff3ee;--mint-ink:#1d7868;--amber:#fff2d9;--amber-ink:#9b6715;--red:#fff0ed;--red-ink:#b04d40;--shadow:0 8px 28px rgba(22,55,72,.06);--radius:18px}
@@ -229,7 +229,7 @@
     </section>
     <section class="page view" id="view-production">
       <div class="page-head"><div><div class="eyebrow">Planning &amp; insights · 6</div><h1>Production orders</h1><p class="subhead">Issue work orders to consume BOM components; complete them to receive finished items at rolled-up component cost.</p></div><div class="head-actions"><label class="form-note">Report from <input id="productionFrom" type="date" class="inline-input"></label><label class="form-note">to <input id="productionTo" type="date" class="inline-input"></label></div></div>
-      <article class="card"><div class="card-head"><div><div class="card-title">Create production order</div><div class="card-sub">Track start, good quantity, scrap/rework quantity, reason code, and finish time.</div></div></div><div class="card-body"><form id="productionForm" class="module-form"><div class="control"><label>Parent item</label><select name="product" class="productSelect"></select></div><div class="control"><label>Quantity started</label><input name="qty" type="number" min="1" value="10" required></div><div class="control"><label>Location</label><select name="location" class="locationSelect"></select></div><div class="control"><label>Planned start</label><input name="date" type="date" required></div><div class="control"><label>Work order</label><input name="ref" placeholder="WO-2001" required></div><div class="control"><label>&nbsp;</label><button class="btn primary">Create order</button></div></form></div></article>
+      <article class="card"><div class="card-head"><div><div class="card-title">Create production order</div><div class="card-sub">Creating makes a Draft only. Issue components when work begins; complete the order to receive finished items.</div></div></div><div class="card-body"><form id="productionForm" class="module-form"><div class="control"><label>Parent item</label><select name="product" class="productSelect"></select></div><div class="control"><label>Quantity started</label><input name="qty" type="number" min="1" value="10" required></div><div class="control"><label>Location</label><select name="location" class="locationSelect"></select></div><div class="control"><label>Planned start</label><input name="date" type="date" required></div><div class="control"><label>Work order</label><input name="ref" id="productionRef" placeholder="WO-2001" required aria-describedby="productionRefError"><small id="productionRefError" class="field-error" role="alert" hidden></small></div><div class="control"><label>&nbsp;</label><button class="btn primary" type="submit">Create order</button></div></form></div></article>
       <div class="metric-cards section-gap" id="productionMetrics"></div><article class="card section-gap"><div class="card-head"><div><div class="card-title">Production history</div><div class="card-sub">Metrics recalculate for the selected date range.</div></div></div><div class="card-body"><div class="table-wrap" id="productionTable"></div></div></article>
     </section>
     <section class="page view" id="view-returns">
@@ -408,7 +408,7 @@ $('#orderForm').addEventListener('submit',async e=>{e.preventDefault();const for
 $('#exportCsv').addEventListener('click',()=>{const f=getFinancials();const rows=[['Account','Amount'],['Net sales',f.sales.toFixed(2)],['Cost of goods sold',(-f.cogs).toFixed(2)],['Gross profit',f.gross.toFixed(2)],['Operating expenses',(-f.expenses).toFixed(2)],['Operating income',f.net.toFixed(2)],['Inventory value',f.invValue.toFixed(2)],['Inventory turns',f.turns.toFixed(2)]];const csv=rows.map(r=>r.join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='watagachi-pnl.csv';a.click();URL.revokeObjectURL(a.href)});
 $('#orderDate').value=addDays(today(),9);$('#saleDate').value=today();renderAll();
 </script>
-<script src="https://unpkg.com/@zxing/browser@0.2.1"></script><script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="modules.js?v=52"></script><script>
+<script src="https://unpkg.com/@zxing/browser@0.2.1"></script><script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="modules.js?v=53"></script><script>
 document.querySelector('[data-employee-signout]')?.addEventListener('click',()=>window.watagachiSignOut?.());
 </script><script src="mrp-explosion.js?v=48"></script></body>
 </html>

@@ -34,6 +34,10 @@ Completed POS receipts are also saved as fulfilled records in Sales Orders, link
 
 Customer return requests reserve the ordered returnable quantity to prevent duplicate/over-quantity requests. A request remains pending until staff records the return in the Returns & Exchanges ledger; accepted merchandise is added back to finished goods inventory at the current rolled-up product cost, while scrap follows the existing loss workflow.
 
+## Production orders
+
+Creating a work order records a **Draft** with a planned date and does not move stock. **Issue components** checks the selected location against the parent's BOM and consumes the components, then records the actual start time. **Complete** records whole-unit good, scrap, and rework quantities plus a reason for quality losses; good units are received into finished-goods inventory at the rolled-up BOM cost, scrap is recorded as an expense, and the finished order feeds the production yield, scrap, and cycle-time report. Drafts are shown by planned start date; issued and completed orders are shown by their actual start/finish dates.
+
 ## Sample data
 
 The browser sample includes six parent products, components and barcodes, BOMs, customer demand, inventory, suppliers, purchase orders, returns, production history, and financial transactions. Employee accounts can enter customer details on the pickup-order page; customers do not sign in to the ERP. The sample records are planning/demo information, not vendor quotes or production specifications.
