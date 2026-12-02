@@ -392,6 +392,8 @@ declare
   v_customer_label text; v_id uuid; v_number text;
 begin
   if not public.is_wat_customer() then raise exception 'Customer account required'; end if;
+  if coalesce(p_required_at,current_date)<current_date then raise exception 'Choose today or a future requested pickup date'; end if;
+  if coalesce(p_required_at,current_date)>current_date+90 then raise exception 'Pickup dates are limited to the next 90 days'; end if;
   if jsonb_typeof(p_lines)<>'array' or jsonb_array_length(p_lines)=0 then raise exception 'Add at least one item'; end if;
   select payload into v_state from public.erp_state where id='watagachi' for update;
   if v_state is null then raise exception 'Shared product catalog is not set up yet'; end if;

@@ -422,7 +422,7 @@ $('#orderForm').addEventListener('submit',async e=>{e.preventDefault();const for
 $('#exportCsv').addEventListener('click',()=>{const f=getFinancials();const rows=[['Account','Amount'],['Net sales',f.sales.toFixed(2)],['Cost of goods sold',(-f.cogs).toFixed(2)],['Gross profit',f.gross.toFixed(2)],['Operating expenses',(-f.expenses).toFixed(2)],['Operating income',f.net.toFixed(2)],['Inventory value',f.invValue.toFixed(2)],['Inventory turns',f.turns.toFixed(2)]];const csv=rows.map(r=>r.join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='watagachi-pnl.csv';a.click();URL.revokeObjectURL(a.href)});
 $('#orderDate').value=addDays(today(),9);$('#saleDate').value=today();renderAll();
 </script>
-<script src="https://unpkg.com/@zxing/browser@0.2.1"></script><script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="modules.js?v=58"></script><script>
+<script src="https://unpkg.com/@zxing/browser@0.2.1"></script><script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script><script src="supabase-config.js"></script><script src="modules.js?v=59"></script><script>
 document.querySelector('[data-employee-signout]')?.addEventListener('click',()=>window.watagachiSignOut?.());
-</script><script src="mrp-explosion.js?v=58"></script></body>
+</script><script src="mrp-explosion.js?v=59"></script></body>
 </html>
