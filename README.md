@@ -40,4 +40,14 @@ Creating a work order records a **Draft** with a planned date and does not move 
 
 ## Sample data
 
-The browser sample includes six parent products, components and barcodes, BOMs, customer demand, inventory, suppliers, purchase orders, returns, production history, and financial transactions. Employee accounts can enter customer details on the pickup-order page; customers do not sign in to the ERP. The sample records are planning/demo information, not vendor quotes or production specifications.
+The employee ERP uses 14 active parent/product variants (including three colors for each of the four bottle families) and 18 active child components, for 32 active item barcodes. The four uncolored bottle records remain as inactive templates. Each color-specific bottle has its matching steel-body component in its BOM. The customer pickup catalog offers the same active color variants.
+
+## Product colors and retail customer directory
+
+On the first employee sign-in after deploying the color update, the ERP creates the 12 bottle-color parent variants and their 12 matching color-specific steel bottle-body components. It keeps a `colorVariantMigrationBackup` inside the shared ERP state, along with migration version and audit information. Existing inventory, sales, orders, BOM demand, PO quantities, returns, production records, and financial totals are remapped while preserving their quantities and value. When old transactions or orders did not store a color, the ERP labels the weighted color assignment as an estimate; it does not claim to know the original choice.
+
+Color choices flow through employee POS, sales orders, inventory and barcode labels, purchase-order parts, work orders, MRP, BOM explosion, manager color-sales reporting, and the customer pickup catalog. The Customers page adds Park City Supply Co., Aspen Adventure Shop, Sage Outdoor Club, Northside Wellness, River Market, and Little Sprouts, with sales-based priority, typical products, and expandable open orders. It shows remaining named customers in a separate section. Sales orders allow selecting those stores or entering an individual/custom customer name.
+
+Supplier quote guidance for the color-specific bottle-body parts points to Summit Metalworks. The other color popularity splits are illustrative weighted demo estimates, not verified WATAGACHI sales research. Store-account profiles are demo accounts; no customer or supplier identities are inferred from external data.
+
+After the ERP has saved `colorVariantMigrationVersion` to the shared `erp_state` record, run `supabase/colorize_legacy_pickup_orders.sql` once in Supabase SQL Editor. It remaps any older colorless customer pickup order lines to a weighted color variant, preserving quantities, prices, order statuses, and dates. It also stores the old product ID and estimate note on each remapped line for audit. The script is one SQL query and does not change the schema. Its results show how many pickup orders were updated and how many variants were available. It can be rerun safely; already mapped lines are left alone.
